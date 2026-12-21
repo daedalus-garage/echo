@@ -8,14 +8,14 @@ A tiny Go CLI that runs TCP relays from `127.0.0.1:<local-port>` to `<upstream-h
 
 The upstream name is resolved fresh on every connection (a `net.Dial` per connection), so a DHCP lease change on the upstream host self-heals on the next request — nothing is pinned anywhere. Several relays on different local ports coexist on one host and are started, stopped and logged independently.
 
-The upstream host is currently hardcoded to `tenor.local` (`cmd/relay/main.go:75`); the listen address is always `127.0.0.1`. What varies per relay is the local/remote port pair.
+The upstream host is currently hardcoded to `tenor.local` (`cmd/echo/main.go:75`); the listen address is always `127.0.0.1`. What varies per relay is the local/remote port pair.
 
 ## Install
 
 From source (any platform Go supports):
 
 ```sh
-go install github.com/daedalus-garage/echo/cmd/relay@latest
+go install github.com/daedalus-garage/echo/cmd/echo@latest
 ```
 
 Or grab the prebuilt linux/amd64 binary from a [GitHub Release](https://github.com/daedalus-garage/echo/releases).
@@ -25,20 +25,20 @@ Requires Go 1.27+. Stdlib-only — no runtime dependencies.
 ## Usage
 
 ```
-relay start <local-port> <remote-port> [--log=true|false] [--log-days=N]
-relay stop <local-port> <remote-port>
-relay restart <local-port> <remote-port>
-relay status <local-port> <remote-port>
-relay status all
-relay serve <local-port> <remote-port> [--log=true|false] [--log-days=N]
-relay version
-relay completion [bash|zsh]
+echo start <local-port> <remote-port> [--log=true|false] [--log-days=N]
+echo stop <local-port> <remote-port>
+echo restart <local-port> <remote-port>
+echo status <local-port> <remote-port>
+echo status all
+echo serve <local-port> <remote-port> [--log=true|false] [--log-days=N]
+echo version
+echo completion [bash|zsh]
 ```
 
 ### Start a relay
 
 ```sh
-relay start 8080 4000
+echo start 8080 4000
 # started (pid 4321, listening on 127.0.0.1:8080 -> tenor.local:4000)
 ```
 
@@ -54,14 +54,14 @@ Flags (accepted by `start` and `serve` only):
 `stop` sends SIGTERM (the daemon closes the listener, removes its own pidfile and exits), waits 3 seconds, then SIGKILL. It is idempotent, and it cleans up a stale pidfile (one whose pid is gone) instead of failing. `restart` is stop + start and is safe in either state.
 
 ```sh
-relay stop 8080      # stopped (pid 4321)
-relay restart 8080   # stop + start in one call
+echo stop 8080      # stopped (pid 4321)
+echo restart 8080   # stop + start in one call
 ```
 
 ### Status
 
 ```sh
-relay status 8080
+echo status 8080
 # running (pid 4321), listening on 127.0.0.1:8080 -> tenor.local:4000
 ```
 
@@ -74,12 +74,12 @@ relay status 8080
 
 ### Serve in the foreground
 
-`relay serve 8080 4000` runs the same engine in the foreground (no pidfile detach) — useful under systemd or for debugging. `start` is just a detached `serve`.
+`echo serve 8080 4000` runs the same engine in the foreground (no pidfile detach) — useful under systemd or for debugging. `start` is just a detached `serve`.
 
 ### Shell completion
 
 ```sh
-eval "$(relay completion bash)"   # or: eval "$(relay completion zsh)"
+eval "$(echo completion bash)"   # or: eval "$(echo completion zsh)"
 ```
 
 Completion covers subcommands, the `--log`/`--log-days` flags on `start`/`serve`, known local ports (from the state dir) as the first positional, and the typed relay's recorded remote port as the second. `status` additionally completes `all`. Completion is read-only — it never touches daemons or state.
@@ -87,14 +87,14 @@ Completion covers subcommands, the `--log`/`--log-days` flags on `start`/`serve`
 ### Version
 
 ```sh
-relay version      # or: relay -v / relay --version
+echo version      # or: echo -v / echo --version
 ```
 
 Release binaries carry the tag they were built from; source builds report `dev`.
 
 ## State and logs
 
-State lives in `/tmp/layer-cli` (a historical path kept so existing pidfiles stay valid): one `relay-<local-port>.pid` / `relay-<local-port>.log` pair per relay. The pidfile records `<pid> <local-port> <remote-port>`, which `status all` and completion read to know each relay's mapping. Note `/tmp` is wiped on reboot — daemons don't survive it, and stale pidfiles are cleaned up automatically on the next `stop`, `status`, or `start`.
+State lives in `/tmp/layer-cli` (a historical path kept so existing pidfiles stay valid): one `echo-<local-port>.pid` / `echo-<local-port>.log` pair per relay. The pidfile records `<pid> <local-port> <remote-port>`, which `status all` and completion read to know each relay's mapping. Note `/tmp` is wiped on reboot — daemons don't survive it, and stale pidfiles are cleaned up automatically on the next `stop`, `status`, or `start`.
 
 ## Building and testing
 
@@ -107,7 +107,7 @@ make test                     # same as go test ./...
 To stamp a local build with a version:
 
 ```sh
-go build -ldflags "-X main.version=vX.Y.Z" -o relay ./cmd/relay
+go build -ldflags "-X main.version=vX.Y.Z" -o echo ./cmd/echo
 ```
 
 ## Releases
@@ -134,13 +134,13 @@ type Relay struct {
 Planned CLI surface (aliases replace port pairs; `-c <path>` selects an alternate config):
 
 ```
-relay add    <alias> --host <host> --local <port> --remote <port>
-relay set    <alias> [--host <host>] [--local <port>] [--remote <port>]
-relay remove <alias>
-relay list [-t|--table]
-relay start|stop|restart|status   <alias>|all
-relay serve <alias>
-relay logs  <alias>
+echo add    <alias> --host <host> --local <port> --remote <port>
+echo set    <alias> [--host <host>] [--local <port>] [--remote <port>]
+echo remove <alias>
+echo list [-t|--table]
+echo start|stop|restart|status   <alias>|all
+echo serve <alias>
+echo logs  <alias>
 ```
 
 Semantics that go beyond the bootstrap: `add` refuses an existing alias instead of silently overwriting; `remove` refuses while the relay is running (explicit over implicit — no surprise daemon kills); `all` fans out over every alias in the CLI as a plain loop, exiting 1 if any relay failed; `list` renders every defined relay, running or not, as readable info clusters by default or a compact table with `-t`; `logs <alias>` prints the last 50 log lines. The relay engine itself (per-connection fresh DNS, bidirectional copy, half-close, log pruning) is unchanged.
@@ -158,7 +158,7 @@ Also planned with the expansion:
 
 ### Package layout (with the expansion)
 
-The bootstrap is a single `cmd/relay/main.go`. The expansion splits it into `internal/config` (pure data + file I/O), `internal/daemon` (pidfiles and signals), `internal/relay` (the socket engine), and `internal/cli` (cobra wiring) behind a thin router — logic in internals, `main` only dispatching, no cross-package state mutation. `pkg/` stays reserved for genuinely reusable pieces; nothing qualifies today.
+The bootstrap is a single `cmd/echo/main.go`. The expansion splits it into `internal/config` (pure data + file I/O), `internal/daemon` (pidfiles and signals), `internal/relay` (the socket engine), and `internal/cli` (cobra wiring) behind a thin router — logic in internals, `main` only dispatching, no cross-package state mutation. `pkg/` stays reserved for genuinely reusable pieces; nothing qualifies today.
 
 ## License
 

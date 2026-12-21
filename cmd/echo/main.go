@@ -1,4 +1,4 @@
-// Command relay forwards TCP connections from 127.0.0.1:<local-port>
+// Command echo forwards TCP connections from 127.0.0.1:<local-port>
 // to tenor.local:<remote-port>.
 //
 // It exists because ai-jail cannot resolve `.local` names: its /run tmpfs
@@ -15,7 +15,7 @@
 // nothing is pinned anywhere.
 //
 // The local listen port and the remote upstream port are required arguments
-// on start, stop, restart, status and serve; there are no defaults. relay
+// on start, stop, restart, status and serve; there are no defaults. echo
 // status all is the one fan-out form: it scans the state dir and prints one
 // status line per relay found there. State (pidfile, daemon log) is per
 // local port, so relays on different ports coexist on one host and are
@@ -23,7 +23,7 @@
 // accept --log (default true) and --log-days (default 7) for the daemon's
 // file log; start forwards them on the daemon's argv. Logging is
 // daemon-side state only: stop, status, restart and version do not take the
-// flags. relay version (or a global -v / --version) prints the release
+// flags. echo version (or a global -v / --version) prints the release
 // version stamped at build time; source builds report "dev".
 //
 // The pidfile records the daemon's pid and the port pair it was started
@@ -32,15 +32,15 @@
 //
 // Usage:
 //
-//	relay start <local-port> <remote-port> [--log=true|false] [--log-days=N]
-//	relay stop <local-port> <remote-port>      # SIGTERM the daemon, wait for exit; no-op if not running
-//	relay restart <local-port> <remote-port>   # stop + start; safe in either state
-//	relay status <local-port> <remote-port>    # report daemon and listener state
-//	relay status all                           # one line per known relay, exit 1 if any is broken
-//	relay serve <local-port> <remote-port> [--log=true|false] [--log-days=N]
-//	relay version                              # print the release version
-//	relay completion [bash|zsh]                # print a shell completion script (eval it)
-//	relay __complete <words...>                # hidden: completion candidates, one per line
+//	echo start <local-port> <remote-port> [--log=true|false] [--log-days=N]
+//	echo stop <local-port> <remote-port>      # SIGTERM the daemon, wait for exit; no-op if not running
+//	echo restart <local-port> <remote-port>   # stop + start; safe in either state
+//	echo status <local-port> <remote-port>    # report daemon and listener state
+//	echo status all                           # one line per known relay, exit 1 if any is broken
+//	echo serve <local-port> <remote-port> [--log=true|false] [--log-days=N]
+//	echo version                              # print the release version
+//	echo completion [bash|zsh]                # print a shell completion script (eval it)
+//	echo __complete <words...>                # hidden: completion candidates, one per line
 package main
 
 import (
@@ -85,9 +85,12 @@ const (
 // pidPath and logPath name the per-local-port state files. One file pair
 // per relay: several daemons coexist on one host, and a single shared
 // pidfile would make every start/stop/status hit whichever daemon wrote it
-// last — stop 8888 would have killed 11434's daemon.
-func pidPath(localPort string) string { return stateDir + "/relay-" + localPort + ".pid" }
-func logPath(localPort string) string { return stateDir + "/relay-" + localPort + ".log" }
+// last — stop 8888 would have killed 11434's daemon. Files are named after
+// the command (echo-<port>); the pre-rename relay- files were migrated in
+// place when the command was renamed — the pidfile record is name-agnostic,
+// so a rename keeps a running daemon stoppable.
+func pidPath(localPort string) string { return stateDir + "/echo-" + localPort + ".pid" }
+func logPath(localPort string) string { return stateDir + "/echo-" + localPort + ".log" }
 
 // logConfig carries the daemon-side file-log options. start forwards them
 // on the spawned serve argv so the daemon inherits the caller's values.
@@ -142,9 +145,9 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: relay [start|stop|restart|status|serve|version|completion] <local-port> <remote-port>")
+	fmt.Fprintln(os.Stderr, "usage: echo [start|stop|restart|status|serve|version|completion] <local-port> <remote-port>")
 	fmt.Fprintln(os.Stderr, "       start/serve flags: --log=true|false --log-days=N (defaults: true, 7)")
-	fmt.Fprintln(os.Stderr, "       status all: one line per known relay; completion [bash|zsh]: install with eval \"$(relay completion SHELL)\"")
+	fmt.Fprintln(os.Stderr, "       status all: one line per known relay; completion [bash|zsh]: install with eval \"$(echo completion SHELL)\"")
 	os.Exit(2)
 }
 
@@ -157,7 +160,7 @@ func parsePorts(args []string) (local, remote string) {
 	for _, p := range args {
 		n, err := strconv.Atoi(p)
 		if err != nil || n < 1 || n > 65535 {
-			fmt.Fprintf(os.Stderr, "relay: invalid port %q\n", p)
+			fmt.Fprintf(os.Stderr, "echo: invalid port %q\n", p)
 			os.Exit(2)
 		}
 	}
@@ -178,12 +181,12 @@ func parseServeArgs(args []string) (local, remote string, lc logConfig) {
 			positionals = append(positionals, a)
 		}
 	}
-	fs := flag.NewFlagSet("relay", flag.ExitOnError)
+	fs := flag.NewFlagSet("echo", flag.ExitOnError)
 	fs.BoolVar(&lc.enabled, "log", true, "write the daemon file log")
 	fs.IntVar(&lc.days, "log-days", defaultLogDays, "file-log retention in days")
 	fs.Parse(flagArgs)
 	if lc.days < 1 || lc.days > maxLogDays {
-		fmt.Fprintf(os.Stderr, "relay: --log-days must be 1-%d, got %d\n", maxLogDays, lc.days)
+		fmt.Fprintf(os.Stderr, "echo: --log-days must be 1-%d, got %d\n", maxLogDays, lc.days)
 		os.Exit(2)
 	}
 	local, remote = parsePorts(positionals)
@@ -192,7 +195,7 @@ func parseServeArgs(args []string) (local, remote string, lc logConfig) {
 
 // relayState is the pidfile record: the daemon pid plus the remote port it
 // forwards to. The local port is not kept here — it is already the name of
-// the file (relay-<local>.pid) — and remote is empty for a legacy
+// the file (echo-<local>.pid) — and remote is empty for a legacy
 // single-number pidfile, which records the pid only.
 type relayState struct {
 	pid    int
@@ -380,7 +383,7 @@ func status(localPort, remotePort string) string {
 	return line
 }
 
-// statusAll prints one status line per known relay — every relay-*.pid in
+// statusAll prints one status line per known relay — every echo-*.pid in
 // the state dir, running or not, with each relay's remote port taken from
 // its pidfile — and exits 1 if any of them is broken, 0 otherwise: the
 // fan-out exit rule. Each line is prefixed with the local port: not running
@@ -420,9 +423,9 @@ func knownRelays() []string {
 }
 
 // relayPort extracts the local port from a state-dir filename
-// (relay-<port>.pid) and reports whether the name is one of ours.
+// (echo-<port>.pid) and reports whether the name is one of ours.
 func relayPort(name string) (string, bool) {
-	rest, ok := strings.CutPrefix(name, "relay-")
+	rest, ok := strings.CutPrefix(name, "echo-")
 	if !ok {
 		return "", false
 	}
@@ -521,7 +524,7 @@ func filterPrefix(candidates []string, prefix string) []string {
 }
 
 // completionCmd prints the completion script for the named shell; the user
-// installs it with eval "$(relay completion bash|zsh)".
+// installs it with eval "$(echo completion bash|zsh)".
 func completionCmd(args []string) {
 	if len(args) != 1 {
 		usage()
@@ -536,7 +539,7 @@ func completionCmd(args []string) {
 	}
 }
 
-// The scripts feed the words after "relay" — the current, possibly empty
+// The scripts feed the words after "echo" — the current, possibly empty
 // word included — to the hidden __complete subcommand, which does the
 // prefix filtering; the scripts only load the newline-separated candidates.
 // In zsh the substitution inside the (f) split must be quoted: unquoted,
@@ -547,20 +550,20 @@ func completionCmd(args []string) {
 // ponytail: bash and zsh are the shells in use; fish/powershell are a
 // ~10-line script each the day one is needed. Ceiling: four more cases in
 // completionCmd.
-const bashCompletionScript = `# bash completion for relay
-__relay_complete() {
-    mapfile -t COMPREPLY < <(relay __complete "${COMP_WORDS[@]:1}")
+const bashCompletionScript = `# bash completion for echo
+__echo_complete() {
+    mapfile -t COMPREPLY < <(echo __complete "${COMP_WORDS[@]:1}")
 }
-complete -F __relay_complete relay
+complete -F __echo_complete echo
 `
 
-const zshCompletionScript = `#compdef relay
-_relay() {
+const zshCompletionScript = `#compdef echo
+_echo() {
     local -a candidates
-    candidates=(${(f)"$(relay __complete "${(@)words[2,-1]}")"})
+    candidates=(${(f)"$(echo __complete "${(@)words[2,-1]}")"})
     (( ${#candidates} )) && compadd -- $candidates
 }
-compdef _relay relay
+compdef _echo echo
 `
 
 func tail(path string) string {
@@ -646,7 +649,7 @@ func serve(localPort, remotePort string, lc logConfig) {
 	if err != nil {
 		log.Fatalf("listen %s: %v", listenAddr, err)
 	}
-	log.Printf("relay on %s -> %s", listenAddr, upstream)
+	log.Printf("echo on %s -> %s", listenAddr, upstream)
 	// Written last, after the bind and the startup log line: the pidfile's
 	// existence is the proof that this daemon owns the listener and
 	// finished startup, which is what start waits for before reporting
