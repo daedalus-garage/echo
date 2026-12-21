@@ -1,8 +1,8 @@
-# golens-relay
+# echo
 
-[![tests](https://img.shields.io/github/actions/workflow/status/GoLens-Project/golens-relay/ci.yml?branch=master&label=tests)](https://github.com/GoLens-Project/golens-relay/actions/workflows/ci.yml)
-[![coverage](https://img.shields.io/codecov/c/github/GoLens-Project/golens-relay)](https://codecov.io/gh/GoLens-Project/golens-relay)
-[![release](https://img.shields.io/github/v/release/GoLens-Project/golens-relay)](https://github.com/GoLens-Project/golens-relay/releases)
+[![tests](https://img.shields.io/github/actions/workflow/status/daedalus-garage/echo/ci.yml?branch=master&label=tests)](https://github.com/daedalus-garage/echo/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/codecov/c/github/daedalus-garage/echo)](https://codecov.io/gh/daedalus-garage/echo)
+[![release](https://img.shields.io/github/v/release/daedalus-garage/echo)](https://github.com/daedalus-garage/echo/releases)
 
 A tiny Go CLI that runs TCP relays from `127.0.0.1:<local-port>` to `<upstream-host>:<remote-port>` on the host. Jailed agents (ai-jail) cannot resolve `.local` mDNS names — their `/run` tmpfs hides the Avahi socket that host-side mDNS resolution depends on — but `localhost` is the one name ai-jail's synthesized `/etc/hosts` always carries. So a jailed agent dials `http://localhost:<local-port>/v1`, and this relay does the `.local` resolution on the host side, where mDNS works.
 
@@ -15,10 +15,10 @@ The upstream host is currently hardcoded to `tenor.local` (`cmd/relay/main.go:75
 From source (any platform Go supports):
 
 ```sh
-go install github.com/GoLens-Project/golens-relay/cmd/relay@latest
+go install github.com/daedalus-garage/echo/cmd/relay@latest
 ```
 
-Or grab the prebuilt linux/amd64 binary from a [GitHub Release](https://github.com/GoLens-Project/golens-relay/releases).
+Or grab the prebuilt linux/amd64 binary from a [GitHub Release](https://github.com/daedalus-garage/echo/releases).
 
 Requires Go 1.27+. Stdlib-only — no runtime dependencies.
 
@@ -120,7 +120,7 @@ A pushed `vX.Y.Z` tag triggers the `release` workflow, which builds the linux/am
 
 ### Planned: multi-alias expansion
 
-The bootstrap hardcodes one upstream (`tenor.local`) and identifies relays by port pair. The expansion replaces that with **N named relays ("aliases")**, each a `Relay` value carrying its own alias, host, and local/remote port pair, stored in a YAML config at `~/.config/golens-relay/config.yaml` (written atomically; edited by `add`/`set`/`remove`):
+The bootstrap hardcodes one upstream (`tenor.local`) and identifies relays by port pair. The expansion replaces that with **N named relays ("aliases")**, each a `Relay` value carrying its own alias, host, and local/remote port pair, stored in a YAML config at `~/.config/echo/config.yaml` (written atomically; edited by `add`/`set`/`remove`):
 
 ```go
 type Relay struct {
@@ -148,7 +148,7 @@ Semantics that go beyond the bootstrap: `add` refuses an existing alias instead 
 Also planned with the expansion:
 
 - **Cobra CLI** — the only non-config dependency. Earned specifically by dynamic completion (per-shell `ValidArgsFunction` machinery would be a few hundred lines of hand-owned shell script) and help templates; engine/daemon/config stay stdlib-only. Dynamic completion proposes `all` plus every configured alias, filtered by the typed prefix, read-only over the config.
-- **XDG state dir** — runtime state moves from the historical `/tmp/layer-cli` to `~/.local/state/golens-relay/<alias>.{pid,log}`. `/tmp` is wiped on reboot, throwing away logs that are the only diagnostic when a daemon dies at startup. (This README documents the `/tmp` path because that is what the shipped code uses.)
+- **XDG state dir** — runtime state moves from the historical `/tmp/layer-cli` to `~/.local/state/echo/<alias>.{pid,log}`. `/tmp` is wiped on reboot, throwing away logs that are the only diagnostic when a daemon dies at startup. (This README documents the `/tmp` path because that is what the shipped code uses.)
 - **Single-config lookup** — daemon lookup switches from "scan the state dir for pidfiles" to reading the config, with `-c` support; config write is crash-safe via temp-file + rename.
 
 ### Planned: CI and release expansion

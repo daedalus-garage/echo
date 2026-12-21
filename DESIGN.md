@@ -1,4 +1,4 @@
-# golens-relay — Implementation Design
+# echo — Implementation Design
 
 Design session doc for the multi-relay expansion of the layer-cli draft. The expansion itself is unimplemented; the shipped bootstrap lives in `cmd/relay/` and supersedes §11/§12/Q10/Q12/Q14/Q16/Q17 for versioning, release, install and module path (§14). Recommended options in the Q&A at the bottom are marked **[R]** and become binding once confirmed.
 
@@ -41,7 +41,7 @@ Why not a single supervisor daemon: multiplexing add/remove of listeners at runt
 Config (who *should* run):
 
 ```
-~/.config/golens-relay/config.yaml
+~/.config/echo/config.yaml
 ```
 
 A YAML list of `Relay` values (Q5 answer: YAML preferred over JSON; parsed with gopkg.in/yaml.v3). Written atomically (temp file + rename) so a crash mid-write cannot corrupt it. No file locking — concurrent CLI invocations are not a supported workflow; the pidfile already serializes duplicate `start` on the same alias.
@@ -49,15 +49,15 @@ A YAML list of `Relay` values (Q5 answer: YAML preferred over JSON; parsed with 
 Runtime state (where daemons put pid/logs):
 
 ```
-~/.local/state/golens-relay/<alias>.pid
-~/.local/state/golens-relay/<alias>.log
+~/.local/state/echo/<alias>.pid
+~/.local/state/echo/<alias>.log
 ```
 
 The draft used `/tmp/layer-cli`; `/tmp` is wiped on reboot, which throws away logs that are the only diagnostic when a daemon dies at startup. XDG state dir fixes that.
 
 ## 5. CLI surface
 
-The CLI binary is named `relay`; the module, repo, and XDG directories keep the `golens-relay` name (Q1 answer).
+The CLI binary is named `relay`; the module, repo, and XDG directories keep the `echo` name (Q1 answer).
 
 ```
 relay [-c <config-file>] <command> [args]
@@ -79,7 +79,7 @@ relay completion [bash|zsh|fish|powershell]    # emit shell completion script (�
 Semantics:
 
 - `add` validates host (non-empty, no port suffix), ports (1–65535), alias charset, uniqueness; writes config. Does **not** start anything.
-- `-c <path>` (global flag): use an alternate config file instead of `~/.config/golens-relay/config.yaml` (Q5 answer). Mutating commands (`add`, `set`, `remove`) persist their change to whichever file is in effect — CLI-set values overwrite file-set values, there is no separate runtime layer.
+- `-c <path>` (global flag): use an alternate config file instead of `~/.config/echo/config.yaml` (Q5 answer). Mutating commands (`add`, `set`, `remove`) persist their change to whichever file is in effect — CLI-set values overwrite file-set values, there is no separate runtime layer.
 - `set` edits stored fields; refuses a `--local` that collides with another alias's local port only at `start` time (the bind fails there anyway — no pre-flight check, keep it simple).
 - `remove` deletes the definition; if the relay is running, it refuses unless the relay is stopped first (explicit over implicit — no surprise daemon kills).
 - `start <alias>`: spawn daemon, wait ≤2s for the listener to answer, exactly like the draft; idempotent (already-running → no-op, exit 0).
@@ -145,7 +145,7 @@ Dependency policy (§13): stdlib plus exactly two earned dependencies — `spf13
 
 ## 8. Migration from the draft
 
-- Rename module `layer-cli` → `golens-relay` in `go.mod` (see Q1); binary name follows.
+- Rename module `layer-cli` → `echo` in `go.mod` (see Q1); binary name follows.
   - rename to relay, only in all mentions
 - Rewrite `main.go` (it becomes the thin router); lift `handle`/`closeWrite`/prune into `internal/relay`, pidfile logic into `internal/daemon`.
 - Old `/tmp/layer-cli` state is abandoned, not migrated: relays get re-`add`ed and re-`start`ed once.
@@ -170,15 +170,15 @@ Dependency policy (§13): stdlib plus exactly two earned dependencies — `spf13
 
 **Help.** Root help lists every subcommand with a one-liner. Each subcommand's help shows usage, every flag with its default, and one concrete example invocation. Both `-h` and `--help` work everywhere; a usage error prints that subcommand's help to stderr with exit 2 instead of a bare one-line usage string.
 
-**Completion.** Static completion covers subcommand and flag names. Dynamic completion covers positional alias arguments: the candidate set is `all` plus every alias currently in `~/.config/golens-relay/config.yaml`, filtered by the prefix already typed, so `relay start <TAB>` proposes `all litellm ollama` and `relay start li<TAB>` proposes `litellm`. `remove`, `serve`, and `logs` complete aliases only (no `all`). Completion paths are read-only over the config — they must never mutate state or spawn/kill daemons.
+**Completion.** Static completion covers subcommand and flag names. Dynamic completion covers positional alias arguments: the candidate set is `all` plus every alias currently in `~/.config/echo/config.yaml`, filtered by the prefix already typed, so `relay start <TAB>` proposes `all litellm ollama` and `relay start li<TAB>` proposes `litellm`. `remove`, `serve`, and `logs` complete aliases only (no `all`). Completion paths are read-only over the config — they must never mutate state or spawn/kill daemons.
 
 **Why cobra earns its place here (decided — §13).** Implementing dynamic completion natively on stdlib means hand-writing per-shell scripts (bash `complete`/`COMP_WORDS` parsing and zsh `compdef` are fundamentally different models) plus a hidden `__complete` wire protocol between the shell script and the binary — a few hundred lines of shell the project would own and could barely test. Cobra ships exactly this machinery (`completion` command for bash/zsh/fish/powershell, `ValidArgsFunction` which receives the already-typed arguments) plus help templates, so the completion and help requirements added in this session are precisely its reason to exist. The dependency is confined to `internal/cli`; the engine, config, and daemon packages stay stdlib-only.
 
 ## 11. Versioning, install & release
 
-> **Superseded for the shipped bootstrap (2026-11-03):** version is `-ldflags "-X main.version"` with a `dev` fallback, the release is tag-triggered and attaches a linux/amd64 binary, and the module path is `github.com/GoLens-Project/golens-relay` — see §14. The text below is the unimplemented expansion design.
+> **Superseded for the shipped bootstrap (2026-11-03):** version is `-ldflags "-X main.version"` with a `dev` fallback, the release is tag-triggered and attaches a linux/amd64 binary, and the module path is `github.com/daedalus-garage/echo` — see §14. The text below is the unimplemented expansion design.
 
-**go install.** Decided (Q10): module path `github.com/golens/golens-relay`, so `go install github.com/golens/golens-relay@vX.Y.Z` works per the community standard; the Q1 rename sets `go.mod` accordingly. Note that `go install` compiles from source on the target machine — it never downloads a prebuilt binary — and the release ships no binaries either, `go install` is the only install path (Q14, §13).
+**go install.** Decided (Q10): module path `github.com/daedalus-garage/echo`, so `go install github.com/daedalus-garage/echo@vX.Y.Z` works per the community standard; the Q1 rename sets `go.mod` accordingly. Note that `go install` compiles from source on the target machine — it never downloads a prebuilt binary — and the release ships no binaries either, `go install` is the only install path (Q14, §13).
 
 **Version source of truth.** `runtime/debug.ReadBuildInfo().Main.Version`: binaries installed via `go install module@vX.Y.Z` automatically report `vX.Y.Z`, local `go build` reports `(devel)` — no ldflags injection, no version constant to forget to bump. `relay version` prints it, and root help shows it.
 
@@ -209,15 +209,15 @@ Resolved choices; the rationale lives in the sections referenced by the body.
 
 | # | Decision |
 |---|----------|
-| Q1 | Binary/CLI is named `relay`; module, repo, and XDG dirs keep the `golens-relay` name |
+| Q1 | Binary/CLI is named `relay`; module, repo, and XDG dirs keep the `echo` name |
 | Q2 | cobra for command wiring (help + completion), gopkg.in/yaml.v3 for config; engine/daemon stay stdlib-only |
-| Q3 | State in `~/.local/state/golens-relay/`; logs pruned to a 7-day sliding window |
+| Q3 | State in `~/.local/state/echo/`; logs pruned to a 7-day sliding window |
 | Q4 | `list` shows all defined relays with a live STATE field (default cluster view, `-t` table) |
 | Q5 | YAML config; global `-c <path>`; `add`/`set`/`remove` persist changes to the active config file |
 | Q6 | `all` fan-out exits 1 if any relay failed, 0 only if all succeeded |
 | Q8 | `logs <alias>` ships in v1, prints the last 50 lines |
 | Q9 | Aliases only — no ad-hoc unnamed relays |
-| Q10 | Module path `github.com/GoLens-Project/golens-relay`, per the go install community standard (the original path was stale; install goes through the `cmd/relay` package — §14) |
+| Q10 | Module path `github.com/daedalus-garage/echo`, per the go install community standard (the original path was stale; install goes through the `cmd/relay` package — §14) |
 | Q12 | Version bumps and tags happen through the `release` GitHub Actions workflow (§12, Q16) |
 | Q13 | Listen address hardwired to `127.0.0.1`/localhost — loopback only, no bind flag |
 | Q14 | `go install` is the only install path (it compiles from source; Go never distributes prebuilt binaries); the release ships tag + notes only |
@@ -229,10 +229,10 @@ Q12, Q14, Q16 and Q17 are superseded for the shipped bootstrap — see §14.
 
 ## 14. Gaps found during implementation
 
-2026-11-03 — the shipped bootstrap (`cmd/relay/`, the only implemented code in this repo) diverges from §11/§12/Q12/Q14/Q16/Q17 by maintainer decision, recorded in the binding task doc "Close the EOF-propagation investigation and ship golens-relay as an installable, versioned `relay`" (2026-11-03). The superseding decisions, all shipped:
+2026-11-03 — the shipped bootstrap (`cmd/relay/`, the only implemented code in this repo) diverges from §11/§12/Q12/Q14/Q16/Q17 by maintainer decision, recorded in the binding task doc "Close the EOF-propagation investigation and ship echo as an installable, versioned `relay`" (2026-11-03). The superseding decisions, all shipped:
 
 - **Versioning** replaces §11's buildinfo model: `var version = "dev"` in `cmd/relay/main.go`, stamped at release time with `-ldflags "-X main.version=<tag>"`; `relay version` and a global `-v`/`--version` print it. One source of truth — the tag; no `debug.ReadBuildInfo()` introspection.
 - **Release** replaces §12/Q16/Q17's push-to-main prefix-bump model: `.github/workflows/release.yml` triggers on a pushed `v*` tag (the maintainer tags manually), builds `cmd/relay` for linux/amd64 with the tag stamp, and attaches the binary to a GitHub Release with generated notes.
-- **Install** replaces Q14's no-prebuilt-binaries rule: the release attaches a prebuilt linux/amd64 `relay` alongside the unchanged source path `go install github.com/GoLens-Project/golens-relay/cmd/relay@latest`.
-- **Module path** replaces Q10's `github.com/golens/golens-relay`: the real remote is `github.com/GoLens-Project/golens-relay` (`go.mod` carries it), and the install path is the `cmd/relay` package — the module root has no main package, so a root-level `go install ...@latest` is not possible.
+- **Install** replaces Q14's no-prebuilt-binaries rule: the release attaches a prebuilt linux/amd64 `relay` alongside the unchanged source path `go install github.com/daedalus-garage/echo/cmd/relay@latest`.
+- **Module path** replaces Q10's original module path: the real remote is `github.com/daedalus-garage/echo` (`go.mod` carries it), and the install path is the `cmd/relay` package — the module root has no main package, so a root-level `go install ...@latest` is not possible.
 - The §12 `check` workflow (build/vet/`-race`/gates) remains planned, not implemented; the bootstrap shipped `release.yml` only.
