@@ -36,6 +36,8 @@ jobs:
 
       - name: Pick version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }} # gh pr view needs a token in Actions
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
