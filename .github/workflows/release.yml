@@ -65,16 +65,16 @@ jobs:
           esac
           echo "tag=v$ma.$mi.$pa" >> "$GITHUB_OUTPUT"
 
-      - name: Build relay (linux/amd64)
+      - name: Build echo (linux/amd64)
         if: steps.version.outputs.tag != ''
         env:
           GOOS: linux
           GOARCH: amd64
-        run: go build -trimpath -ldflags "-X main.version=${{ steps.version.outputs.tag }}" -o relay ./cmd/relay
+        run: go build -trimpath -ldflags "-X main.version=${{ steps.version.outputs.tag }}" -o echo ./cmd/echo
 
       - name: Attach to GitHub Release
         if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: gh release create "$TAG" relay --title "$TAG" --generate-notes --target "${{ github.sha }}"
+        run: gh release create "$TAG" echo --title "$TAG" --generate-notes --target "${{ github.sha }}"

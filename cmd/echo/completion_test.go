@@ -8,7 +8,7 @@ package main
 // state dir belongs to the fleet and must never be listed, probed or
 // cleaned up by a test. The exit paths (completion usage, statusAll's
 // exit 1) run through the re-executed test process via the
-// RELAY_TEST_EXIT_CASE harness in main_test.go.
+// ECHO_TEST_EXIT_CASE harness in main_test.go.
 
 import (
 	"bytes"
@@ -75,14 +75,15 @@ func TestReadState(t *testing.T) {
 func TestKnownRelays(t *testing.T) {
 	dir := useScratchStateDir(t)
 	for name, content := range map[string]string{
-		"relay-9.pid":      "1 9 2",
-		"relay-10.pid":     "1 10 2",
-		"relay-10000.pid":  "1 10000 2",
-		"relay-abc.pid":    "1 abc 2",
-		"relay-.pid":       "1  2",
-		"relay-8080.log":   "log text",
-		"relay.pid":        "1 2 3",
-		"notes.txt":        "unrelated",
+		"echo-9.pid":      "1 9 2",
+		"echo-10.pid":     "1 10 2",
+		"echo-10000.pid":  "1 10000 2",
+		"echo-abc.pid":    "1 abc 2",
+		"echo-.pid":       "1  2",
+		"echo-8080.log":   "log text",
+		"echo.pid":        "1 2 3",
+		"relay-55.pid":    "1 55 2", // pre-rename prefix: foreign, not listed
+		"notes.txt":       "unrelated",
 	} {
 		writeStateFile(t, filepath.Join(dir, name), content)
 	}
@@ -181,13 +182,13 @@ func TestCompleteDispatch(t *testing.T) {
 	}{
 		// One candidate per line: the format the scripts load with mapfile
 		// and the (f) split.
-		{[]string{"relay", "__complete", "status", ""}, "all\n8080\n9000\n"},
-		{[]string{"relay", "__complete", "start", "8080", ""}, "11434\n"},
-		{[]string{"relay", "__complete", "frobnicate", ""}, ""},
+		{[]string{"echo", "__complete", "status", ""}, "all\n8080\n9000\n"},
+		{[]string{"echo", "__complete", "start", "8080", ""}, "11434\n"},
+		{[]string{"echo", "__complete", "frobnicate", ""}, ""},
 	} {
 		os.Args = tt.argv
 		if out := captureStdout(t, func() { main() }); out != tt.want {
-			t.Errorf("relay %q printed %q, want %q", tt.argv[1:], out, tt.want)
+			t.Errorf("echo %q printed %q, want %q", tt.argv[1:], out, tt.want)
 		}
 	}
 }
@@ -197,11 +198,11 @@ func TestCompletionScripts(t *testing.T) {
 	defer func() { os.Args = saved }()
 
 	// Dispatch prints exactly the named shell's script.
-	os.Args = []string{"relay", "completion", "bash"}
+	os.Args = []string{"echo", "completion", "bash"}
 	if out := captureStdout(t, func() { main() }); out != bashCompletionScript {
 		t.Errorf("completion bash printed %q, want the bash script", out)
 	}
-	os.Args = []string{"relay", "completion", "zsh"}
+	os.Args = []string{"echo", "completion", "zsh"}
 	if out := captureStdout(t, func() { main() }); out != zshCompletionScript {
 		t.Errorf("completion zsh printed %q, want the zsh script", out)
 	}
@@ -211,17 +212,17 @@ func TestCompletionScripts(t *testing.T) {
 	// zsh the substitution inside the (f) split must stay quoted or every
 	// candidate collapses into one element, and the count guard keeps an
 	// empty result from offering the word list.
-	if !strings.Contains(bashCompletionScript, `mapfile -t COMPREPLY < <(relay __complete "${COMP_WORDS[@]:1}")`) {
+	if !strings.Contains(bashCompletionScript, `mapfile -t COMPREPLY < <(echo __complete "${COMP_WORDS[@]:1}")`) {
 		t.Errorf("bash script does not feed the typed words to __complete: %q", bashCompletionScript)
 	}
-	if !strings.Contains(bashCompletionScript, "complete -F __relay_complete relay") {
+	if !strings.Contains(bashCompletionScript, "complete -F __echo_complete echo") {
 		t.Errorf("bash script does not register the completion function: %q", bashCompletionScript)
 	}
 	for _, frag := range []string{
-		`candidates=(${(f)"$(relay __complete "${(@)words[2,-1]}")"})`,
+		`candidates=(${(f)"$(echo __complete "${(@)words[2,-1]}")"})`,
 		"(( ${#candidates} ))",
 		"compadd --",
-		"compdef _relay relay",
+		"compdef _echo echo",
 	} {
 		if !strings.Contains(zshCompletionScript, frag) {
 			t.Errorf("zsh script misses %q: %q", frag, zshCompletionScript)
@@ -234,9 +235,9 @@ func TestCompletionUsageErrors(t *testing.T) {
 		name   string
 		wantIn string
 	}{
-		{"completion-no-args", "usage: relay"},
-		{"completion-unknown-shell", "usage: relay"},
-		{"completion-extra-arg", "usage: relay"},
+		{"completion-no-args", "usage: echo"},
+		{"completion-unknown-shell", "usage: echo"},
+		{"completion-extra-arg", "usage: echo"},
 	}
 	for _, tt := range cases {
 		code, out := exitCase(t, tt.name)
@@ -297,18 +298,18 @@ func TestStatusAll(t *testing.T) {
 func TestStatusAllBrokenExitsOne(t *testing.T) {
 	// A relay whose daemon is alive but whose listener is gone is the one
 	// failing state: the fan-out exit rule reports it and exits 1. The
-	// exit happens in a re-executed test process (RELAY_TEST_EXIT_CASE
+	// exit happens in a re-executed test process (ECHO_TEST_EXIT_CASE
 	// harness); the parent prepares the scratch state dir so the child
 	// probes state nobody else owns. Nothing listens on the port, and the
 	// parent's pid is alive from the child's perspective.
 	dir := t.TempDir()
 	port := freeLocalPort(t)
-	writeStateFile(t, filepath.Join(dir, "relay-"+port+".pid"), fmt.Sprintf("%d %s 2", os.Getpid(), port))
+	writeStateFile(t, filepath.Join(dir, "echo-"+port+".pid"), fmt.Sprintf("%d %s 2", os.Getpid(), port))
 
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(),
-		"RELAY_TEST_EXIT_CASE=status-all-broken",
-		"RELAY_TEST_STATE_DIR="+dir,
+		"ECHO_TEST_EXIT_CASE=status-all-broken",
+		"ECHO_TEST_STATE_DIR="+dir,
 	)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -325,7 +326,7 @@ func TestStatusAllBrokenExitsOne(t *testing.T) {
 		t.Errorf("status all with a broken relay: exit %d, want 1 (output %q)", code, out.String())
 	}
 	want := fmt.Sprintf("%s: running (pid %d) — NOT LISTENING on 127.0.0.1:%s (check %s)\n",
-		port, os.Getpid(), port, filepath.Join(dir, "relay-"+port+".log"))
+		port, os.Getpid(), port, filepath.Join(dir, "echo-"+port+".log"))
 	if out.String() != want {
 		t.Errorf("status all with a broken relay printed %q, want %q", out.String(), want)
 	}
@@ -338,7 +339,7 @@ func TestStatusAllDispatch(t *testing.T) {
 	useScratchStateDir(t)
 	saved := os.Args
 	defer func() { os.Args = saved }()
-	os.Args = []string{"relay", "status", "all"}
+	os.Args = []string{"echo", "status", "all"}
 	if out := captureStdout(t, func() { main() }); out != "" {
 		t.Errorf("status all over an empty state dir printed %q, want nothing", out)
 	}

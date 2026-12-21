@@ -3,7 +3,7 @@ package main
 // End-to-end lifecycle tests: they build the real relay binary and drive
 // start/status/stop/restart against it, detached daemon included. The
 // in-process path cannot be used for this: start spawns os.Executable(),
-// which under go test is the test binary, not relay.
+// which under go test is the test binary, not echo.
 
 import (
 	"bytes"
@@ -34,11 +34,11 @@ var (
 func buildRelay(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		binDir, buildErr = os.MkdirTemp("", "relay-test-bin-*")
+		binDir, buildErr = os.MkdirTemp("", "echo-test-bin-*")
 		if buildErr != nil {
 			return
 		}
-		binPath = filepath.Join(binDir, "relay")
+		binPath = filepath.Join(binDir, "echo")
 		// Plain go build: no ldflags stamp, so the version surface
 		// reports the documented source-build default "dev".
 		out, err := exec.Command("go", "build", "-o", binPath, ".").CombinedOutput()
@@ -110,16 +110,16 @@ func TestRelayUsageErrors(t *testing.T) {
 		args   []string
 		wantIn string
 	}{
-		{"no arguments", nil, "usage: relay"},
-		{"unknown subcommand", []string{"frobnicate", "1", "2"}, "usage: relay"},
+		{"no arguments", nil, "usage: echo"},
+		{"unknown subcommand", []string{"frobnicate", "1", "2"}, "usage: echo"},
 		{"invalid port", []string{"status", "not-a-port", "1"}, `invalid port "not-a-port"`},
 		// "all" is only the fan-out form as the sole status argument.
 		{"status all takes no extra args", []string{"status", "all", "1"}, `invalid port "all"`},
 		// Logging is daemon-side state only: stop, status and restart do
 		// not take the log flags.
-		{"stop takes no log flags", []string{"stop", "1", "2", "--log=false"}, "usage: relay"},
-		{"status takes no log flags", []string{"status", "1", "2", "--log-days=3"}, "usage: relay"},
-		{"restart takes no log flags", []string{"restart", "1", "2", "--log=false"}, "usage: relay"},
+		{"stop takes no log flags", []string{"stop", "1", "2", "--log=false"}, "usage: echo"},
+		{"status takes no log flags", []string{"status", "1", "2", "--log-days=3"}, "usage: echo"},
+		{"restart takes no log flags", []string{"restart", "1", "2", "--log=false"}, "usage: echo"},
 		{"non-numeric log days", []string{"start", "1", "2", "--log-days=abc"}, "log-days"},
 		{"log days below minimum", []string{"start", "1", "2", "--log-days=0"}, "--log-days must be 1-"},
 		{"log days above maximum", []string{"start", "1", "2", fmt.Sprintf("--log-days=%d", maxLogDays+1)}, "--log-days must be 1-"},
@@ -155,7 +155,7 @@ func TestRelayLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read daemon log: %v", err)
 	}
-	if !strings.Contains(string(logData), fmt.Sprintf("relay on 127.0.0.1:%s -> tenor.local:%s", local, remote)) {
+	if !strings.Contains(string(logData), fmt.Sprintf("echo on 127.0.0.1:%s -> tenor.local:%s", local, remote)) {
 		t.Errorf("daemon log %q misses the startup line", logData)
 	}
 
@@ -231,7 +231,7 @@ func TestRelayStartForwardsLogDays(t *testing.T) {
 	if strings.Contains(string(logData), "ancient line") {
 		t.Errorf("daemon kept a line beyond its 1-day retention: %q", logData)
 	}
-	if !strings.Contains(string(logData), "relay on ") {
+	if !strings.Contains(string(logData), "echo on ") {
 		t.Errorf("daemon log %q misses the startup line", logData)
 	}
 	if _, _, code := runRelay(t, 15*time.Second, "stop", local, remote); code != 0 {

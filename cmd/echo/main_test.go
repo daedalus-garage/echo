@@ -6,7 +6,7 @@ package main
 // daemon_test.go.
 //
 // os.Exit paths (usage, flag validation) run through a re-executed test
-// process: TestMain dispatches on RELAY_TEST_EXIT_CASE so a child process
+// process: TestMain dispatches on ECHO_TEST_EXIT_CASE so a child process
 // can call the exiting function without killing the test runner, and the
 // parent asserts on the child's exit code.
 
@@ -32,12 +32,12 @@ import (
 const readDeadline = 5 * time.Second
 
 func TestMain(m *testing.M) {
-	if casename := os.Getenv("RELAY_TEST_EXIT_CASE"); casename != "" {
+	if casename := os.Getenv("ECHO_TEST_EXIT_CASE"); casename != "" {
 		runExitCase(casename)
 		// runExitCase returned, so the code path failed to exit; the
 		// parent expects the case's exit code and sees 9, so its
 		// assertion fails loudly.
-		fmt.Fprintf(os.Stderr, "relay: exit case %q did not exit\n", casename)
+		fmt.Fprintf(os.Stderr, "echo: exit case %q did not exit\n", casename)
 		os.Exit(9)
 	}
 	code := m.Run()
@@ -126,7 +126,7 @@ func captureStdout(t *testing.T, fn func()) string {
 func exitCase(t *testing.T, name string) (int, string) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), "RELAY_TEST_EXIT_CASE="+name)
+	cmd.Env = append(os.Environ(), "ECHO_TEST_EXIT_CASE="+name)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -144,7 +144,7 @@ func exitCase(t *testing.T, name string) (int, string) {
 // runExitCase invokes the os.Exit code path named by name. Every branch
 // must terminate the process; the exit code is the parent's assertion.
 // State-dependent branches take their setup from the parent through env:
-// RELAY_TEST_STATE_DIR points stateDir at a scratch dir the parent
+// ECHO_TEST_STATE_DIR points stateDir at a scratch dir the parent
 // prepared.
 func runExitCase(name string) {
 	switch name {
@@ -180,7 +180,7 @@ func runExitCase(name string) {
 		// The parent wrote one live-pid relay with no listener into the
 		// scratch state dir; the fan-out exit rule must exit 1 after
 		// printing its lines.
-		if dir := os.Getenv("RELAY_TEST_STATE_DIR"); dir != "" {
+		if dir := os.Getenv("ECHO_TEST_STATE_DIR"); dir != "" {
 			stateDir = dir
 		}
 		statusAll()
@@ -267,10 +267,10 @@ func TestParseServeArgsInvalid(t *testing.T) {
 }
 
 func TestStateFilePaths(t *testing.T) {
-	if got, want := pidPath("8080"), "/tmp/layer-cli/relay-8080.pid"; got != want {
+	if got, want := pidPath("8080"), "/tmp/layer-cli/echo-8080.pid"; got != want {
 		t.Errorf("pidPath = %q, want %q", got, want)
 	}
-	if got, want := logPath("8080"), "/tmp/layer-cli/relay-8080.log"; got != want {
+	if got, want := logPath("8080"), "/tmp/layer-cli/echo-8080.log"; got != want {
 		t.Errorf("logPath = %q, want %q", got, want)
 	}
 }
@@ -364,7 +364,7 @@ func TestTail(t *testing.T) {
 func TestPruneLog(t *testing.T) {
 	const tsLayout = "2006/01/02 15:04:05"
 	path := filepath.Join(t.TempDir(), "relay.log")
-	stale := "2020/01/02 15:04:05 relay on 127.0.0.1:1 -> tenor.local:1\n" +
+	stale := "2020/01/02 15:04:05 echo on 127.0.0.1:1 -> tenor.local:1\n" +
 		"2020/01/02 15:04:05\n"
 	fresh := time.Now().Format(tsLayout) + " fresh line\n"
 	untimed := "upstream fail: connection refused\n"
@@ -401,14 +401,14 @@ func TestVersionCommand(t *testing.T) {
 	saved := os.Args
 	defer func() { os.Args = saved }()
 	for _, argv := range [][]string{
-		{"relay", "version"},
-		{"relay", "-v"},
-		{"relay", "--version"},
+		{"echo", "version"},
+		{"echo", "-v"},
+		{"echo", "--version"},
 	} {
 		os.Args = argv
 		out := captureStdout(t, func() { main() })
 		if want := version + "\n"; out != want {
-			t.Errorf("relay %s printed %q, want %q", argv[1], out, want)
+			t.Errorf("echo %s printed %q, want %q", argv[1], out, want)
 		}
 	}
 }

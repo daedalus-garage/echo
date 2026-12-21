@@ -1,6 +1,6 @@
 # echo — Implementation Design
 
-Design session doc for the multi-relay expansion of the layer-cli draft. The expansion itself is unimplemented; the shipped bootstrap lives in `cmd/relay/` and supersedes §11/§12/Q10/Q12/Q14/Q16/Q17 for versioning, release, install and module path (§14). Recommended options in the Q&A at the bottom are marked **[R]** and become binding once confirmed.
+Design session doc for the multi-relay expansion of the layer-cli draft. The expansion itself is unimplemented; the shipped bootstrap lives in `cmd/echo/` and supersedes §11/§12/Q10/Q12/Q14/Q16/Q17 for versioning, release, install and module path (§14). Recommended options in the Q&A at the bottom are marked **[R]** and become binding once confirmed.
 
 ## 1. Purpose
 
@@ -56,6 +56,8 @@ Runtime state (where daemons put pid/logs):
 The draft used `/tmp/layer-cli`; `/tmp` is wiped on reboot, which throws away logs that are the only diagnostic when a daemon dies at startup. XDG state dir fixes that.
 
 ## 5. CLI surface
+
+> **Superseded (2026-12-21):** the golen-relay → echo migration renamed the command as well: the binary, the package path, usage strings, completion scripts, the release artifact and the state-file prefix are all `echo` (`cmd/echo`, `echo-<port>.pid`), so Q1's "binary is named `relay`" no longer holds. See §14 for how the live fleet's files were migrated.
 
 The CLI binary is named `relay`; the module, repo, and XDG directories keep the `echo` name (Q1 answer).
 
@@ -236,3 +238,5 @@ Q12, Q14, Q16 and Q17 are superseded for the shipped bootstrap — see §14.
 - **Install** replaces Q14's no-prebuilt-binaries rule: the release attaches a prebuilt linux/amd64 `relay` alongside the unchanged source path `go install github.com/daedalus-garage/echo/cmd/relay@latest`.
 - **Module path** replaces Q10's original module path: the real remote is `github.com/daedalus-garage/echo` (`go.mod` carries it), and the install path is the `cmd/relay` package — the module root has no main package, so a root-level `go install ...@latest` is not possible.
 - The §12 `check` workflow (build/vet/`-race`/gates) remains planned, not implemented; the bootstrap shipped `release.yml` only.
+
+2026-12-21 — the golen-relay → echo migration renamed the command: the package moved `cmd/relay` → `cmd/echo`, the binary, usage strings, error prefixes, completion scripts and the release artifact are all `echo` (`go install github.com/daedalus-garage/echo/cmd/echo@latest`), superseding Q1/§5's "binary is named `relay`" and the `cmd/relay` install path above. The state-file prefix moved with it: pidfiles and logs are now `echo-<local-port>` (the record inside is unchanged and name-agnostic), and the running fleet's `relay-<local-port>` files were renamed in place, so a live daemon stays stoppable — its captured pidfile path only matters at shutdown, where removing the already-renamed file is a harmless no-op. The `/tmp/layer-cli` state-dir path itself remains historical, renamed together with the next fleet migration window as before.
